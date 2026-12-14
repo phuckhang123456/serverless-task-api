@@ -1,0 +1,14 @@
+# SAM / build output
+.aws-sam/
+bootstrap
+*.zip
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+
+# Never commit credentials or local config
+.env
+*.pem
+.aws/

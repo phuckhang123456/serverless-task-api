@@ -1,0 +1,11 @@
+# Default settings for "sam deploy", so you do not have to type them each time.
+# The AWS region is NOT set here: SAM uses the region from "aws configure".
+version = 0.1
+
+[default.global.parameters]
+stack_name = "serverless-task-api"   # name of the CloudFormation stack
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"      # allow SAM to create the function's IAM role
+resolve_s3 = true                    # SAM creates/uses a bucket to upload the zip
+confirm_changeset = false            # deploy without asking for confirmation

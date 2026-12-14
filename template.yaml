@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless Task Management API - university demo.
+  API Gateway (HTTP API) -> one Lambda function written in Go -> DynamoDB.
+
+# Settings shared by every Lambda function in this template (we only have one).
+Globals:
+  Function:
+    Timeout: 10        # seconds before Lambda stops the function
+    MemorySize: 128    # MB; Go programs are small and fast, so the minimum is enough
+
+Resources:
+
+  # ---------------------------------------------------------------------------
+  # 1. DynamoDB table: stores the tasks.
+  #    Only the key ("id") is declared; other attributes are free-form.
+  #    PAY_PER_REQUEST = no servers or capacity to manage, pay only per request.
+  # ---------------------------------------------------------------------------
+  TasksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S          # S = String
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH             # HASH = partition key
+
+  # ---------------------------------------------------------------------------
+  # 2. CloudWatch log group: where the function's log lines (log.Printf) go.
+  #    Lambda writes to "/aws/lambda/<function name>"; creating it ourselves
+  #    lets us choose how long logs are kept (7 days, to avoid clutter/cost).
+  # ---------------------------------------------------------------------------
+  TaskFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-task-function'
+      RetentionInDays: 7
+
+  # ---------------------------------------------------------------------------
+  # 3. API Gateway HTTP API: the public HTTPS front door.
+  #    It receives HTTP requests and forwards each one to the Lambda function.
+  # ---------------------------------------------------------------------------
+  TaskHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Description: HTTP API for the Serverless Task Management demo
+
+  # ---------------------------------------------------------------------------
+  # 4. The Lambda function (our Go program).
+  # ---------------------------------------------------------------------------
+  TaskFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TaskFunctionLogGroup
+    # Tells "sam build" to run `make build-TaskFunction` (see Makefile) instead
+    # of guessing how to build the code. The name after "build-" must equal
+    # this resource's logical name (TaskFunction).
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-task-function'
+      CodeUri: .                    # project root (contains the Makefile)
+      Handler: bootstrap            # the executable produced by the Makefile
+      Runtime: provided.al2023      # custom runtime on Amazon Linux 2023 (go1.x is deprecated)
+      Architectures:
+        - arm64                     # must match GOARCH in the Makefile
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref TasksTable   # Ref on a table returns its generated name
+
+      # Least privilege: only the three DynamoDB actions the code uses,
+      # and only on OUR table (no "*" resources, no Delete/Update/Query).
+      # SAM also adds the standard AWSLambdaBasicExecutionRole automatically,
+      # which is what allows writing logs to CloudWatch.
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem    # POST /tasks
+                - dynamodb:GetItem    # GET  /tasks/{id}
+                - dynamodb:Scan       # GET  /tasks
+              Resource: !GetAtt TasksTable.Arn
+
+      # The three routes. API Gateway sends each of them to this ONE function.
+      # The "<METHOD> <path>" string is what the Go handler receives as RouteKey.
+      Events:
+        CreateTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TaskHttpApi
+            Path: /tasks
+            Method: POST
+        GetAllTasks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TaskHttpApi
+            Path: /tasks
+            Method: GET
+        GetTaskById:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TaskHttpApi
+            Path: /tasks/{id}
+            Method: GET
+
+# Values printed after "sam deploy" (also shown in the CloudFormation console).
+Outputs:
+  ApiEndpoint:
+    Description: Base URL of the API. Append /tasks to call it.
+    Value: !Sub 'https://${TaskHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  TableName:
+    Description: DynamoDB table that stores the tasks
+    Value: !Ref TasksTable
+  FunctionName:
+    Description: Lambda function name (use it to find the logs)
+    Value: !Ref TaskFunction
+  LogGroupName:
+    Description: CloudWatch log group with the function's logs
+    Value: !Ref TaskFunctionLogGroup
