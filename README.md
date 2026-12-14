@@ -246,3 +246,4 @@ This removes the Lambda function, API, table (and its data), IAM role and logs.
 * `sam deploy` to real AWS, real IAM permission checks, real API Gateway routing, real DynamoDB and CloudWatch behavior, and the exact console screens and log lines. The example outputs in the guides show the expected *shape*; your IDs, timestamps and URLs will differ.
 
 Please do a **full rehearsal deployment before the presentation day**.
+"# NetCentricPresentation" 
